@@ -47,7 +47,7 @@ class Document(Base, TimestampMixin, SoftDeleteMixin):
     internship_id = Column(
         UUID(as_uuid=True), ForeignKey("internships.id"), nullable=False
     )
-    uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    uploaded_by = Column(Text, ForeignKey("user.id"), nullable=False)
     type = Column(SAEnum(DocumentType), nullable=False)
     file_url = Column(Text, nullable=False)
     file_size_kb = Column(Integer, nullable=True)

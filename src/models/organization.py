@@ -1,9 +1,17 @@
 import uuid
-from sqlalchemy import Column, String, Boolean, DateTime, Text, Enum as SAEnum
+import enum
+from sqlalchemy import (
+    Column,
+    ForeignKey,
+    String,
+    Boolean,
+    DateTime,
+    Text,
+    Enum as SAEnum,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from .base import Base, TimestampMixin, SoftDeleteMixin
-import enum
 
 
 class OrgType(str, enum.Enum):
@@ -20,8 +28,7 @@ class Organization(Base, TimestampMixin, SoftDeleteMixin):
     slug = Column(String(100), unique=True, nullable=False)
     logo_url = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
-
-    users = relationship("User", back_populates="organization")
+    created_by = Column(UUID(as_uuid=True), ForeignKey("user.id"), nullable=False)
     school_profile = relationship(
         "SchoolProfile", back_populates="organization", uselist=False
     )
@@ -35,7 +42,9 @@ class SchoolProfile(Base, TimestampMixin):
     __tablename__ = "school_profiles"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id = Column(UUID(as_uuid=True), nullable=False, unique=True)
+    organization_id = Column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False, unique=True
+    )
     address = Column(Text, nullable=True)
     contact_email = Column(String(255), nullable=True)
     subscription_tier = Column(String(50), nullable=True)
@@ -48,7 +57,9 @@ class CompanyProfile(Base, TimestampMixin):
     __tablename__ = "company_profiles"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id = Column(UUID(as_uuid=True), nullable=False, unique=True)
+    organization_id = Column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False, unique=True
+    )
     address = Column(Text, nullable=True)
     industry = Column(String(100), nullable=True)
     signatory_name = Column(String(255), nullable=True)

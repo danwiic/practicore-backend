@@ -26,7 +26,7 @@ class Evaluation(Base, TimestampMixin):
     internship_id = Column(
         UUID(as_uuid=True), ForeignKey("internships.id"), nullable=False
     )
-    evaluated_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    evaluated_by = Column(Text, ForeignKey("user.id"), nullable=False)
     type = Column(SAEnum(EvaluationType), nullable=False)
     score = Column(Numeric(5, 2), nullable=True)
     remarks = Column(Text, nullable=True)
