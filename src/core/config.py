@@ -6,6 +6,8 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     SECRET_KEY: str
     API_KEY: str = "dev-api-key"
+    RESEND_API_KEY: str
+    FRONTEND_URL: str = "http://localhost:3000"
 
     class Config:
         env_file = ".env"

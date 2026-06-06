@@ -6,9 +6,12 @@ from src.dependencies.auth import get_current_user
 from src.models.system import Invitation
 from src.models.membership import Membership
 from pydantic import BaseModel
+from sqlalchemy import text
+from src.core.email import send_invitation_email
 from datetime import datetime, timezone, timedelta
 import uuid
 import secrets
+from src.models.organization import Organization
 
 router = APIRouter(prefix="/invitations", tags=["invitations"])
 
@@ -25,6 +28,27 @@ async def create_invitation(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    # get org name for email
+    org_result = await db.execute(
+        select(Organization).where(Organization.id == body.organization_id)
+    )
+    org = org_result.scalar_one_or_none()
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+
+    # check if already invited
+    existing = await db.execute(
+        select(Invitation).where(
+            Invitation.organization_id == body.organization_id,
+            Invitation.email == body.email,
+            Invitation.accepted_at.is_(None),
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(
+            status_code=400, detail="Invitation already sent to this email"
+        )
+
     token = secrets.token_urlsafe(32)
     invitation = Invitation(
         id=uuid.uuid4(),
@@ -38,6 +62,16 @@ async def create_invitation(
     db.add(invitation)
     await db.commit()
     await db.refresh(invitation)
+
+    # send email
+    await send_invitation_email(
+        to_email=body.email,
+        invited_by_name=current_user["name"],
+        org_name=org.name,
+        role=body.role,
+        token=token,
+    )
+
     return invitation
 
 
@@ -67,8 +101,12 @@ async def accept_invitation(
         raise HTTPException(status_code=400, detail="Invitation already accepted")
     if invitation.expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Invitation expired")
+    if invitation.email != current_user["email"]:
+        raise HTTPException(
+            status_code=403,
+            detail="This invitation was sent to a different email address",
+        )
 
-    # add to org members
     existing = await db.execute(
         select(Membership).where(
             Membership.organization_id == invitation.organization_id,
