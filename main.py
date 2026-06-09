@@ -1,7 +1,11 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.security import APIKeyHeader
+from fastapi import Cookie, HTTPException
+from sqlalchemy import text
+from datetime import datetime, timezone
 from src.dependencies.auth import get_current_user
 from src.api.v1.organization import router as organizations_router
 from src.api.v1.users import router as users_router
@@ -15,12 +19,23 @@ from src.api.v1.notifications import router as notifications_router
 from src.api.v1.invitations import router as invitations_router
 from src.api.v1.profiles import router as profiles_router
 from src.core.config import settings
+from src.core.database import get_db
+from src.core.redis import get_redis, close_redis, delete_cached_session
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await get_redis()
+    yield
+    await close_redis()
+
 
 api_key_header = APIKeyHeader(name="x-api-key", auto_error=False)
 
 app = FastAPI(
     title="PractiCore API",
     version="0.1.0",
+    lifespan=lifespan,
     docs_url="/docs" if settings.ENVIRONMENT == "development" else None,
     redoc_url="/redoc" if settings.ENVIRONMENT == "development" else None,
 )
@@ -77,6 +92,47 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.post("/auth/logout")
+async def logout(
+    session_token: str = Cookie(None, alias="better-auth.session_token"),
+    db=Depends(get_db),
+):
+    if not session_token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    token = session_token.split(".")[0] if "." in session_token else session_token
+
+    row = await db.execute(
+        text("""
+            SELECT s."expiresAt" FROM session s
+            WHERE s.token = :token
+        """),
+        {"token": token},
+    )
+    session = row.mappings().first()
+
+    if not session:
+        raise HTTPException(status_code=401, detail="Session not found")
+
+    await db.execute(
+        text("""DELETE FROM session WHERE token = :token"""),
+        {"token": token},
+    )
+    await db.commit()
+    await delete_cached_session(token)
+
+    from fastapi.responses import JSONResponse
+    response = JSONResponse({"message": "Logged out successfully"})
+    response.delete_cookie(
+        key="better-auth.session_token",
+        path="/",
+        secure=False,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
 
 
 @app.get("/me")

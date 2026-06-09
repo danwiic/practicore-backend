@@ -42,10 +42,10 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    cfg = config.get_section(config.config_ini_section, {})
+    cfg["sqlalchemy.url"] = config.get_main_option("sqlalchemy.url")
     connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
+        cfg, prefix="sqlalchemy.", poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
         context.configure(
